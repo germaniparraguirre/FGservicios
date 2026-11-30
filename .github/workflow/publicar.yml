@@ -1,0 +1,44 @@
+name: Publicar FG en hosting PHP
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fg-hosting-testing
+  cancel-in-progress: false
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validar y publicar por FTPS
+        env:
+          FTP_HOST: ${{ secrets.FTP_HOST }}
+          FTP_USER: ${{ secrets.FTP_USER }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+          FTP_DIR: ${{ vars.FTP_DIR || 'htdocs' }}
+        run: |
+          set -euo pipefail
+          : "${FTP_HOST:?Falta FTP_HOST}" "${FTP_USER:?Falta FTP_USER}" "${FTP_PASSWORD:?Falta FTP_PASSWORD}"
+
+          if [[ -f fg_servicios_app/index.php ]]; then
+            cd fg_servicios_app
+          fi
+
+          php -l index.php
+          test -f assets/style.css
+
+          base="ftp://$FTP_HOST/${FTP_DIR#/}"
+          for archivo in .htaccess assets/style.css index.php; do
+            curl --silent --show-error --fail --ssl-reqd --ftp-create-dirs \
+              --user "$FTP_USER:$FTP_PASSWORD" \
+              --upload-file "$archivo" \
+              "${base%/}/$archivo"
+          done
